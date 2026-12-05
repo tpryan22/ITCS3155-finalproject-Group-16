@@ -1,8 +1,10 @@
 from fastapi import HTTPException, Response, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from ..models import menu_items as model
 from ..models import categories
+from ..models.recipes import Recipe
 
 
 def create(db: Session, request):
@@ -39,8 +41,28 @@ def create(db: Session, request):
     return new_item
 
 
-def read_all(db: Session):
-    return db.query(model.MenuItem).all()
+def read_all(db: Session, category: str | None = None):
+    query = db.query(model.MenuItem).options(
+        selectinload(model.MenuItem.category),
+        selectinload(model.MenuItem.recipes).selectinload(
+            Recipe.ingredient
+        )
+    )
+
+    if category is not None:
+        category = category.strip()
+
+        if not category:
+            raise HTTPException(
+                status_code=422,
+                detail="Category cannot be empty"
+            )
+
+        query = query.join(model.MenuItem.category).filter(
+            func.lower(categories.Category.name) == category.lower()
+        )
+
+    return query.all()
 
 
 def read_one(db: Session, item_id: int):

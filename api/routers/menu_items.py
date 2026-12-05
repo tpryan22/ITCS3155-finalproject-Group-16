@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Response, status, Query
 from sqlalchemy.orm import Session
 from ..controllers import menu_items as controller
 from ..schemas import menu_items as schema
@@ -24,14 +24,27 @@ def create(
     return controller.create(db=db, request=request)
 
 
-@router.get("/", response_model=list[schema.MenuItem])
-def read_all(db: Session = Depends(get_db)):
-    return controller.read_all(db)
+@router.get("/", response_model=list[schema.MenuItemDetail])
+def read_all(
+    category: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=100
+    ),
+    db: Session = Depends(get_db)
+):
+    return controller.read_all(
+        db=db,
+        category=category
+    )
 
 
-@router.get("/{item_id}", response_model=schema.MenuItem)
+@router.get("/{item_id}", response_model=schema.MenuItemDetail)
 def read_one(item_id: int, db: Session = Depends(get_db)):
-    return controller.read_one(db=db, item_id=item_id)
+    return controller.read_one(
+        db=db,
+        item_id=item_id
+    )
 
 
 @router.put("/{item_id}", response_model=schema.MenuItem)

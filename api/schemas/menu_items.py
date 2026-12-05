@@ -1,5 +1,6 @@
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
+from .categories import Category
 
 
 class MenuItemBase(BaseModel):
@@ -32,3 +33,22 @@ class MenuItem(MenuItemBase):
     id: int
 
     model_config = ConfigDict(from_attributes=True)
+
+class MenuIngredient(BaseModel):
+    id: int
+    name: str
+    unit: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MenuRecipe(BaseModel):
+    quantity_required: Decimal
+    ingredient: MenuIngredient
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MenuItemDetail(MenuItem):
+    category: Category
+    recipes: list[MenuRecipe] = Field(default_factory=list)
