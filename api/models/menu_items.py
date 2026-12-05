@@ -42,7 +42,7 @@ class MenuItem(Base):
     )
 
     order_items = relationship(
-        "OrderItem",
+        "OrderDetail",
         back_populates="menu_item"
     )
 

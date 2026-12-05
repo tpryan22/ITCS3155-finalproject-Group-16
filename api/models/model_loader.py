@@ -1,11 +1,20 @@
-from . import orders, order_details, recipes, sandwiches, resources
 
-from ..dependencies.database import engine
+from . import (
+    categories,
+    ingredients,
+    menu_items,
+    recipes,
+    customers,
+    orders,
+    order_details,
+    payments,
+    saved_payment_methods,
+    reviews
+)
+
+from ..dependencies.database import Base, engine
 
 
 def index():
-    orders.Base.metadata.create_all(engine)
-    order_details.Base.metadata.create_all(engine)
-    recipes.Base.metadata.create_all(engine)
-    sandwiches.Base.metadata.create_all(engine)
-    resources.Base.metadata.create_all(engine)
+    Base.metadata.create_all(bind=engine)
+
