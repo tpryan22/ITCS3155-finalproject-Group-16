@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 from ..controllers import reviews as controller
 from ..schemas import reviews as schema
@@ -29,6 +29,13 @@ def read_all(
     db: Session = Depends(get_db)
 ):
     return controller.read_all(db=db, menu_item_id=menu_item_id)
+
+@router.get("/complaints", response_model=list[schema.Review])
+def read_complaints(
+    max_rating: int = Query(default=2, ge=1, le=5),
+    db: Session = Depends(get_db)
+):
+    return controller.read_complaints(db=db, max_rating=max_rating)
 
 
 @router.get("/{item_id}", response_model=schema.Review)

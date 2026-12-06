@@ -25,3 +25,16 @@ class PromoCode(PromoCodeBase):
     id: int
 
     model_config = ConfigDict(from_attributes=True)
+
+class PromoCodeValidation(BaseModel):
+    code: str
+    discount_percent: Decimal
+    expiration_date: date | None = None
+
+
+class PromoCodeDiscount(BaseModel):
+    code: str
+    discount_percent: Decimal
+    original_total: Decimal
+    discount_amount: Decimal
+    new_total: Decimal

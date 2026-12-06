@@ -114,3 +114,11 @@ def delete(db: Session, item_id: int):
         )
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+def read_complaints(db: Session, max_rating: int = 2):
+    return (
+        db.query(model.Review)
+        .filter(model.Review.rating <= max_rating)
+        .order_by(model.Review.rating.asc(), model.Review.created_at.desc())
+        .all()
+    )
