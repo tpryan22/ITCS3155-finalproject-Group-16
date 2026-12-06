@@ -1,4 +1,5 @@
-from sqlalchemy import Column, ForeignKey, Integer
+
+from sqlalchemy import Column, ForeignKey, Integer, DECIMAL
 from sqlalchemy.orm import relationship
 from ..dependencies.database import Base
 
@@ -27,6 +28,7 @@ class OrderDetail(Base):
 
     amount = Column(Integer, index=True, nullable=False)
 
+    unit_price = Column(DECIMAL(10, 2), nullable=False)
     menu_item = relationship(
         "MenuItem",
         back_populates="order_items"
