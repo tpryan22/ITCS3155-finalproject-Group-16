@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Response, status
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 from ..controllers import orders as controller
 from ..schemas import orders as schema
@@ -24,8 +26,30 @@ def create(
 
 
 @router.get("/", response_model=list[schema.Order])
-def read_all(db: Session = Depends(get_db)):
-    return controller.read_all(db)
+def read_all(
+    start_date: date | None = Query(default=None, description="Only orders on or after this day (YYYY-MM-DD)"),
+    end_date: date | None = Query(default=None, description="Only orders on or before this day (YYYY-MM-DD)"),
+    db: Session = Depends(get_db)
+):
+    return controller.read_all(db, start_date=start_date, end_date=end_date)
+
+
+@router.get("/track/{tracking_number}", response_model=schema.OrderTracking)
+def track(tracking_number: str, db: Session = Depends(get_db)):
+    return controller.track(db=db, tracking_number=tracking_number)
+
+
+@router.patch("/{order_id}/status", response_model=schema.Order)
+def update_status(
+    order_id: int,
+    request: schema.OrderStatusUpdate,
+    db: Session = Depends(get_db)
+):
+    return controller.update_status(
+        db=db,
+        order_id=order_id,
+        new_status=request.order_status
+    )
 
 
 @router.get("/{order_id}", response_model=schema.Order)

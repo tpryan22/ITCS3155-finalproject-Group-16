@@ -155,3 +155,71 @@ def test_delete_order_removes_its_details():
 
     assert controller.read_all(db) == []
     assert details_controller.read_all(db) == []
+
+
+def test_track_order_by_tracking_number():
+    db, burger, double, patty = make_db()
+    order = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}]))
+
+    found = controller.track(db, order.tracking_number.lower())  # lookup ignores case
+    assert found.id == order.id
+
+    with pytest.raises(HTTPException) as error:
+        controller.track(db, "ORD-NOTREAL")
+    assert error.value.status_code == 404
+
+
+def test_staff_status_updates_and_final_statuses():
+    db, burger, double, patty = make_db()
+    order = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}]))
+
+    controller.update_status(db, order.id, OrderStatus.preparing)
+    controller.update_status(db, order.id, OrderStatus.completed)
+    assert controller.read_one(db, order.id).order_status == OrderStatus.completed
+
+    with pytest.raises(HTTPException) as error:
+        controller.update_status(db, order.id, OrderStatus.preparing)
+    assert error.value.status_code == 409
+
+
+def test_takeout_order_cannot_be_out_for_delivery():
+    db, burger, double, patty = make_db()
+    order = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}]))
+
+    with pytest.raises(HTTPException) as error:
+        controller.update_status(db, order.id, OrderStatus.out_for_delivery)
+    assert error.value.status_code == 409
+
+
+def test_cancelling_order_returns_stock_and_locks_items():
+    db, burger, double, patty = make_db()
+    order = controller.create(db, guest_order([{"menu_item_id": double.id, "amount": 1}]))
+    db.refresh(patty)
+    assert patty.stock_quantity == Decimal("2")
+
+    controller.update_status(db, order.id, OrderStatus.cancelled)
+    db.refresh(patty)
+    assert patty.stock_quantity == Decimal("4")
+
+    with pytest.raises(HTTPException) as error:
+        details_controller.update(db, order.order_details[0].id, OrderDetailUpdate(amount=2))
+    assert error.value.status_code == 409
+
+
+def test_filter_orders_by_date_range():
+    from datetime import date, datetime, timedelta
+
+    db, burger, double, patty = make_db()
+    old = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}]))
+    new = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}], customer_name="Other"))
+    old.order_date = datetime.now() - timedelta(days=10)
+    db.commit()
+
+    today = date.today()
+    assert [o.id for o in controller.read_all(db, start_date=today, end_date=today)] == [new.id]
+    assert [o.id for o in controller.read_all(db, end_date=today - timedelta(days=5))] == [old.id]
+    assert len(controller.read_all(db)) == 2
+
+    with pytest.raises(HTTPException) as error:
+        controller.read_all(db, start_date=today, end_date=today - timedelta(days=1))
+    assert error.value.status_code == 422

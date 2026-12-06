@@ -38,6 +38,29 @@ class OrderUpdate(BaseModel):
     special_instructions: Optional[str] = None
 
 
+class OrderStatusUpdate(BaseModel):
+    order_status: OrderStatus
+
+
+class TrackedItem(BaseModel):
+    menu_item_id: int
+    amount: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OrderTracking(BaseModel):
+    # Public tracking view: anyone with the tracking number can see it, so no phone/email/address.
+    tracking_number: str
+    order_status: OrderStatus
+    order_type: OrderType
+    order_date: datetime
+    total: Decimal
+    order_details: list[TrackedItem] = []
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class Order(OrderBase):
     id: int
     order_date: Optional[datetime] = None

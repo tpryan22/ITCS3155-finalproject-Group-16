@@ -4,25 +4,15 @@ from sqlalchemy.exc import IntegrityError
 
 from ..models import order_details as model
 from ..models.menu_items import MenuItem
-from ..models.recipes import Recipe
-from ..models.ingredients import Ingredient
 from ..services.inventory import reserve_ingredients
 from . import orders as orders_controller
-
-
-def release_ingredients(db: Session, menu_item_id: int, amount: int):
-    # The opposite of reserve_ingredients: put stock back when items are removed from an order.
-    recipes = db.query(Recipe).filter(Recipe.menu_item_id == menu_item_id).all()
-
-    for recipe in recipes:
-        ingredient = db.query(Ingredient).filter(Ingredient.id == recipe.ingredient_id).first()
-        if ingredient is not None:
-            ingredient.stock_quantity += recipe.quantity_required * amount
+from .orders import release_ingredients
 
 
 def create(db: Session, request):
     # Adds a dish to an existing order.
     order = orders_controller.read_one(db, request.order_id)
+    orders_controller.ensure_items_editable(order)
 
     try:
         reserve_ingredients(db, [(request.menu_item_id, request.amount)])
@@ -72,6 +62,7 @@ def read_one(db: Session, detail_id: int):
 
 def update(db: Session, detail_id: int, request):
     detail = read_one(db, detail_id)
+    orders_controller.ensure_items_editable(detail.order)
 
     update_data = request.model_dump(exclude_unset=True)
 
@@ -111,6 +102,7 @@ def update(db: Session, detail_id: int, request):
 def delete(db: Session, detail_id: int):
     detail = read_one(db, detail_id)
     order = detail.order
+    orders_controller.ensure_items_editable(order)
 
     # An order must keep at least one item; delete the whole order instead.
     if len(order.order_details) <= 1:

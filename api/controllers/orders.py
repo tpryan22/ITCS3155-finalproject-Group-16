@@ -1,4 +1,5 @@
 import secrets
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi import HTTPException, Response, status
@@ -8,9 +9,39 @@ from sqlalchemy.exc import IntegrityError
 from ..models import orders as model
 from ..models.order_details import OrderDetail
 from ..models.menu_items import MenuItem
-from ..models.enums import OrderType
+from ..models.recipes import Recipe
+from ..models.ingredients import Ingredient
+from ..models.enums import OrderStatus, OrderType
 from ..services.inventory import reserve_ingredients
 from . import customers as customers_controller
+
+# Once an order reaches one of these, its status can no longer change.
+FINAL_STATUSES = {OrderStatus.completed, OrderStatus.cancelled}
+
+
+def ensure_items_editable(order):
+    # Once an order is paid or finished, its items and total are locked.
+    if order.payment is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Order has already been paid; its items can no longer change"
+        )
+
+    if order.order_status in FINAL_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Order is {order.order_status.value}; its items can no longer change"
+        )
+
+
+def release_ingredients(db: Session, menu_item_id: int, amount: int):
+    # The opposite of reserve_ingredients: put stock back when items are removed or an order is cancelled.
+    recipes = db.query(Recipe).filter(Recipe.menu_item_id == menu_item_id).all()
+
+    for recipe in recipes:
+        ingredient = db.query(Ingredient).filter(Ingredient.id == recipe.ingredient_id).first()
+        if ingredient is not None:
+            ingredient.stock_quantity += recipe.quantity_required * amount
 
 
 def generate_tracking_number(db: Session):
@@ -89,10 +120,76 @@ def create(db: Session, request):
     return new_order
 
 
-def read_all(db: Session):
-    return db.query(model.Order).options(
+def read_all(db: Session, start_date: date | None = None, end_date: date | None = None):
+    # Staff view: every order, newest first, optionally limited to a date range (both days inclusive).
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=422,
+            detail="start_date must be on or before end_date"
+        )
+
+    query = db.query(model.Order).options(
         selectinload(model.Order.order_details).selectinload(OrderDetail.menu_item)
-    ).order_by(model.Order.order_date.desc()).all()
+    )
+
+    if start_date:
+        query = query.filter(model.Order.order_date >= datetime.combine(start_date, time.min))
+
+    if end_date:
+        query = query.filter(model.Order.order_date < datetime.combine(end_date + timedelta(days=1), time.min))
+
+    return query.order_by(model.Order.order_date.desc()).all()
+
+
+def track(db: Session, tracking_number: str):
+    # Customer lookup by tracking number; no account needed.
+    order = db.query(model.Order).filter(
+        model.Order.tracking_number == tracking_number.strip().upper()
+    ).first()
+
+    if not order:
+        raise HTTPException(
+            status_code=404,
+            detail="No order found with that tracking number"
+        )
+
+    return order
+
+
+def update_status(db: Session, order_id: int, new_status: OrderStatus):
+    # Staff moves an order through its lifecycle.
+    order = read_one(db, order_id)
+
+    if order.order_status in FINAL_STATUSES:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Order is already {order.order_status.value} and can no longer change"
+        )
+
+    if new_status == OrderStatus.out_for_delivery and order.order_type != OrderType.delivery:
+        raise HTTPException(
+            status_code=409,
+            detail="Only delivery orders can be out for delivery"
+        )
+
+    if new_status == OrderStatus.cancelled:
+        # The food was never made, so its ingredients go back into stock.
+        for detail in order.order_details:
+            release_ingredients(db, detail.menu_item_id, detail.amount)
+
+    order.order_status = new_status
+
+    try:
+        db.commit()
+        db.refresh(order)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Conflict occurred while updating the order status."
+        )
+
+    return order
 
 
 def read_one(db: Session, order_id: int):
