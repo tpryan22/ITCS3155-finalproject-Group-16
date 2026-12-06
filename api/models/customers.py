@@ -12,5 +12,8 @@ class Customer(Base):
     address = Column(String(255), nullable=True)
 
     orders = relationship("Order", back_populates="customer")
-    saved_payment_methods = relationship("SavedPaymentMethod", back_populates="customer")
+    # Saved cards are deleted with the account; orders and reviews are kept as guest records.
+    saved_payment_methods = relationship(
+        "SavedPaymentMethod", back_populates="customer", cascade="all, delete-orphan"
+    )
     reviews = relationship("Review", back_populates="customer")
