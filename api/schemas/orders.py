@@ -30,7 +30,11 @@ class OrderCreate(OrderBase):
     
 
 class OrderUpdate(BaseModel):
+    # Contact details only. Items, total, status and tracking number are not edited here.
     customer_name: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None
     special_instructions: Optional[str] = None
 
 

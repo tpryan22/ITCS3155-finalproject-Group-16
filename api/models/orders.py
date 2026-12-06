@@ -26,7 +26,10 @@ class Order(Base):
     order_date = Column(DATETIME, nullable=False, server_default=func.now())
     special_instructions = Column(String(300))
 
-    order_details = relationship("OrderDetail", back_populates="order")
+    # Line items belong to the order and are deleted with it.
+    order_details = relationship(
+        "OrderDetail", back_populates="order", cascade="all, delete-orphan"
+    )
     customer = relationship(
         "Customer",
         back_populates="orders"
