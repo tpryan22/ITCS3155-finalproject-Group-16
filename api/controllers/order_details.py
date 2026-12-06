@@ -1,69 +1,134 @@
+from fastapi import HTTPException, Response, status
 from sqlalchemy.orm import Session
-from fastapi import HTTPException, status, Response, Depends
+from sqlalchemy.exc import IntegrityError
+
 from ..models import order_details as model
-from sqlalchemy.exc import SQLAlchemyError
+from ..models.menu_items import MenuItem
+from ..models.recipes import Recipe
+from ..models.ingredients import Ingredient
+from ..services.inventory import reserve_ingredients
+from . import orders as orders_controller
+
+
+def release_ingredients(db: Session, menu_item_id: int, amount: int):
+    # The opposite of reserve_ingredients: put stock back when items are removed from an order.
+    recipes = db.query(Recipe).filter(Recipe.menu_item_id == menu_item_id).all()
+
+    for recipe in recipes:
+        ingredient = db.query(Ingredient).filter(Ingredient.id == recipe.ingredient_id).first()
+        if ingredient is not None:
+            ingredient.stock_quantity += recipe.quantity_required * amount
 
 
 def create(db: Session, request):
-    new_item = model.OrderDetail(
-        order_id=request.order_id,
-        menu_item_id=request.menu_item_id,
-        amount=request.amount
-    )
+    # Adds a dish to an existing order.
+    order = orders_controller.read_one(db, request.order_id)
 
     try:
-        db.add(new_item)
-        db.commit()
-        db.refresh(new_item)
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        reserve_ingredients(db, [(request.menu_item_id, request.amount)])
 
-    return new_item
+        menu_item = db.query(MenuItem).filter(MenuItem.id == request.menu_item_id).first()
+
+        new_detail = model.OrderDetail(
+            menu_item_id=request.menu_item_id,
+            amount=request.amount,
+            unit_price=menu_item.price
+        )
+        order.order_details.append(new_detail)
+        orders_controller.recalculate_total(order)
+
+        db.commit()
+        db.refresh(new_detail)
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Order detail conflicts with existing data"
+        )
+
+    return new_detail
 
 
 def read_all(db: Session):
+    return db.query(model.OrderDetail).all()
+
+
+def read_one(db: Session, detail_id: int):
+    detail = db.query(model.OrderDetail).filter(
+        model.OrderDetail.id == detail_id
+    ).first()
+
+    if not detail:
+        raise HTTPException(
+            status_code=404,
+            detail="Order detail not found"
+        )
+
+    return detail
+
+
+def update(db: Session, detail_id: int, request):
+    detail = read_one(db, detail_id)
+
+    update_data = request.model_dump(exclude_unset=True)
+
+    if "amount" in update_data and update_data["amount"] is None:
+        raise HTTPException(
+            status_code=422,
+            detail="amount cannot be null"
+        )
+
+    new_amount = update_data.get("amount", detail.amount)
+    difference = new_amount - detail.amount
+
     try:
-        result = db.query(model.OrderDetail).all()
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return result
+        if difference > 0:
+            reserve_ingredients(db, [(detail.menu_item_id, difference)])
+        elif difference < 0:
+            release_ingredients(db, detail.menu_item_id, -difference)
 
+        detail.amount = new_amount
+        orders_controller.recalculate_total(detail.order)
 
-def read_one(db: Session, item_id):
-    try:
-        item = db.query(model.OrderDetail).filter(model.OrderDetail.id == item_id).first()
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return item
-
-
-def update(db: Session, item_id, request):
-    try:
-        item = db.query(model.OrderDetail).filter(model.OrderDetail.id == item_id)
-        if not item.first():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-        update_data = request.dict(exclude_unset=True)
-        item.update(update_data, synchronize_session=False)
         db.commit()
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
-    return item.first()
+        db.refresh(detail)
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Conflict occurred while updating the order detail."
+        )
+
+    return detail
 
 
-def delete(db: Session, item_id):
+def delete(db: Session, detail_id: int):
+    detail = read_one(db, detail_id)
+    order = detail.order
+
+    # An order must keep at least one item; delete the whole order instead.
+    if len(order.order_details) <= 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot remove the last item from an order. Delete the order instead."
+        )
+
     try:
-        item = db.query(model.OrderDetail).filter(model.OrderDetail.id == item_id)
-        if not item.first():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-        item.delete(synchronize_session=False)
+        release_ingredients(db, detail.menu_item_id, detail.amount)
+        order.order_details.remove(detail)
+        orders_controller.recalculate_total(order)
         db.commit()
-    except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Conflict occurred while deleting the order detail."
+        )
+
     return Response(status_code=status.HTTP_204_NO_CONTENT)
