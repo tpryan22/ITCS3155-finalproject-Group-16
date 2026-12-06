@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
 from ..dependencies.database import Base
@@ -21,6 +21,9 @@ from ..schemas.order_details import OrderDetailCreate, OrderDetailUpdate
 def make_db():
     # In-memory database with one category, two dishes and their recipes.
     engine = create_engine("sqlite://")
+    if engine.dialect.name == "sqlite":
+        # SQLite ignores foreign keys unless told otherwise; MySQL always enforces them.
+        event.listen(engine, "connect", lambda conn, _: conn.execute("PRAGMA foreign_keys=ON"))
     Base.metadata.create_all(engine)
     db = Session(engine)
 

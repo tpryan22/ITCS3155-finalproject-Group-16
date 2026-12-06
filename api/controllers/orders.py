@@ -14,6 +14,7 @@ from ..models.ingredients import Ingredient
 from ..models.enums import OrderStatus, OrderType
 from ..services.inventory import reserve_ingredients
 from . import customers as customers_controller
+from . import promo_codes as promo_codes_controller
 
 # Once an order reaches one of these, its status can no longer change.
 FINAL_STATUSES = {OrderStatus.completed, OrderStatus.cancelled}
@@ -55,10 +56,22 @@ def generate_tracking_number(db: Session):
             return tracking_number
 
 
-def recalculate_total(order):
-    order.total = sum(
+def recalculate_total(order, promo=None):
+    # Subtotal from the line items, then the promo discount (if any) using Josiah's calculation.
+    # The percent locked in when the order was placed keeps applying, even if the code expires later.
+    subtotal = sum(
         (detail.unit_price * detail.amount for detail in order.order_details),
         Decimal("0.00")
+    )
+    promo = promo or order.promo_code
+
+    if promo is None:
+        order.discount_amount = Decimal("0.00")
+        order.total = subtotal
+        return
+
+    order.discount_amount, order.total = promo_codes_controller.calculate_discount(
+        subtotal, promo.discount_percent
     )
 
 
@@ -71,6 +84,11 @@ def create(db: Session, request):
     quantities = {}
     for item in request.items:
         quantities[item.menu_item_id] = quantities.get(item.menu_item_id, 0) + item.amount
+
+    # Checked before touching stock: 404 if the code doesn't exist, 400 if it's inactive or expired.
+    promo = None
+    if request.promo_code:
+        promo = promo_codes_controller.validate(db, request.promo_code)
 
     try:
         # Checks every dish exists, is active and has enough ingredients, then deducts stock.
@@ -90,7 +108,8 @@ def create(db: Session, request):
             email=request.email,
             order_type=request.order_type,
             address=request.address,
-            special_instructions=request.special_instructions
+            special_instructions=request.special_instructions,
+            promo_code_id=promo.id if promo else None
         )
 
         for menu_item_id, amount in quantities.items():
@@ -102,7 +121,7 @@ def create(db: Session, request):
                 )
             )
 
-        recalculate_total(new_order)
+        recalculate_total(new_order, promo)
 
         db.add(new_order)
         db.commit()

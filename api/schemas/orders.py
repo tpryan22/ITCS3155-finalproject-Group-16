@@ -19,6 +19,7 @@ class OrderCreate(OrderBase):
     email: Optional[str] = None
     order_type: OrderType
     address: Optional[str] = None
+    promo_code: Optional[str] = None
     items: list[OrderItemCreate] = Field(min_length = 1)
 
     @model_validator(mode="after")
@@ -55,6 +56,7 @@ class OrderTracking(BaseModel):
     order_status: OrderStatus
     order_type: OrderType
     order_date: datetime
+    discount_amount: Decimal = Decimal("0.00")
     total: Decimal
     order_details: list[TrackedItem] = []
 
@@ -72,6 +74,8 @@ class Order(OrderBase):
     address: Optional[str] = None
     order_type: OrderType
     order_status: OrderStatus
+    promo_code_id: Optional[int] = None
+    discount_amount: Decimal = Decimal("0.00")
     total: Decimal
 
     model_config = ConfigDict(from_attributes=True)

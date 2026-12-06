@@ -22,6 +22,9 @@ class Order(Base):
     order_status = Column(Enum(OrderStatus), nullable=False, default=OrderStatus.pending)
     order_type = Column(Enum(OrderType), nullable = False)
     total = Column(DECIMAL(10,2), nullable=False, default = 0.00)
+    promo_code_id = Column(Integer, ForeignKey("promo_codes.id"), nullable=True)
+    # Amount taken off by the promo code; total is already after the discount.
+    discount_amount = Column(DECIMAL(10, 2), nullable=False, default=0)
     
     order_date = Column(DATETIME, nullable=False, server_default=func.now())
     special_instructions = Column(String(300))
@@ -34,6 +37,8 @@ class Order(Base):
         "Customer",
         back_populates="orders"
     )
+
+    promo_code = relationship("PromoCode")
 
     payment = relationship(
         "Payment",
