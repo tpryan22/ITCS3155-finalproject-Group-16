@@ -9,7 +9,8 @@ from . import (
     order_details,
     payments,
     saved_payment_methods,
-    reviews
+    reviews,
+    promo_codes
 )
 
 from ..dependencies.database import Base, engine
