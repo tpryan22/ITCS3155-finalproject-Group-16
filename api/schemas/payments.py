@@ -8,7 +8,7 @@ from ..models.enums import PaymentMethod, PaymentStatus
 class PaymentBase(BaseModel):
     method: PaymentMethod
     amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
-    card_last_four: Optional[str] = Field(default=None, min_length=4, max_length=4)
+    card_last_four: Optional[str] = Field(default=None, pattern=r"^\d{4}$")
 
 
 class PaymentCreate(PaymentBase):

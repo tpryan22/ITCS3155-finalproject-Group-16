@@ -1,4 +1,4 @@
-from . import orders, order_details, categories, ingredients, menu_items, recipes, customers, saved_payment_methods
+from . import orders, order_details, categories, ingredients, menu_items, recipes, customers, saved_payment_methods, payments
 
 
 def load_routes(app):
@@ -10,3 +10,4 @@ def load_routes(app):
     app.include_router(recipes.router)
     app.include_router(customers.router)
     app.include_router(saved_payment_methods.router)
+    app.include_router(payments.router)
