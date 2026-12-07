@@ -9,7 +9,8 @@ from . import (
     saved_payment_methods,
     payments,
     promo_codes,
-    reviews
+    reviews,
+    reports
 )
 
 
@@ -25,3 +26,4 @@ def load_routes(app):
     app.include_router(payments.router)
     app.include_router(promo_codes.router)
     app.include_router(reviews.router)
+    app.include_router(reports.router)
