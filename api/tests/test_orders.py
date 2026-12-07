@@ -215,10 +215,12 @@ def test_filter_orders_by_date_range():
     db, burger, double, patty = make_db()
     old = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}]))
     new = controller.create(db, guest_order([{"menu_item_id": burger.id, "amount": 1}], customer_name="Other"))
-    old.order_date = datetime.now() - timedelta(days=10)
+    reference_date = datetime(2026, 12, 6, 12, 0, 0)
+    old.order_date = reference_date - timedelta(days=10)
+    new.order_date = reference_date
     db.commit()
 
-    today = date.today()
+    today = reference_date.date()
     assert [o.id for o in controller.read_all(db, start_date=today, end_date=today)] == [new.id]
     assert [o.id for o in controller.read_all(db, end_date=today - timedelta(days=5))] == [old.id]
     assert len(controller.read_all(db)) == 2
