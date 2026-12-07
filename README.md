@@ -82,3 +82,7 @@ CREATE DATABASE oros_db;
 ```
 
 Then repeat steps 4 and 5.
+
+## Final Project Presentation
+
+[Download our Group 16 Final Presentation Video](https://github.com/tpryan22/ITCS3155-finalproject-Group-16/releases/tag/v1.0.0)
